@@ -1,58 +1,281 @@
-from fastapi import FastAPI, APIRouter
-from dotenv import load_dotenv
-from starlette.middleware.cors import CORSMiddleware
-from motor.motor_asyncio import AsyncIOMotorClient
-import os
-import logging
-from pathlib import Path
-from pydantic import BaseModel, Field
-from typing import List
-import uuid
-from datetime import datetime
+"""Premium Global Online Radio backend.
 
+Wraps the public Radio Browser API (https://www.radio-browser.info/) so the
+mobile app can browse, search and discover stations through a single
+predictable surface. Favourites / Recently played live on-device.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import random
+from pathlib import Path
+from typing import Any, Optional
+
+import httpx
+from dotenv import load_dotenv
+from fastapi import APIRouter, FastAPI, HTTPException, Query
+from motor.motor_asyncio import AsyncIOMotorClient
+from pydantic import BaseModel, Field
+from starlette.middleware.cors import CORSMiddleware
 
 ROOT_DIR = Path(__file__).parent
-load_dotenv(ROOT_DIR / '.env')
+load_dotenv(ROOT_DIR / ".env")
 
-# MongoDB connection
-mongo_url = os.environ['MONGO_URL']
+# Mongo (kept ready for future features; not strictly needed for radio browsing)
+mongo_url = os.environ["MONGO_URL"]
 client = AsyncIOMotorClient(mongo_url)
-db = client[os.environ['DB_NAME']]
+db = client[os.environ["DB_NAME"]]
 
-# Create the main app without a prefix
-app = FastAPI()
-
-# Create a router with the /api prefix
+app = FastAPI(title="GlobTuner API")
 api_router = APIRouter(prefix="/api")
 
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+logger = logging.getLogger("globtuner")
 
-# Define Models
-class StatusCheck(BaseModel):
-    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    client_name: str
-    timestamp: datetime = Field(default_factory=datetime.utcnow)
+# ---------------------------------------------------------------------------
+# Radio Browser API helper (multi-host failover)
+# ---------------------------------------------------------------------------
 
-class StatusCheckCreate(BaseModel):
-    client_name: str
+RB_HOSTS = [
+    "https://de1.api.radio-browser.info",
+    "https://nl1.api.radio-browser.info",
+    "https://at1.api.radio-browser.info",
+]
 
-# Add your routes to the router instead of directly to app
+
+async def rb_get(path: str, params: Optional[dict[str, Any]] = None) -> Any:
+    """GET against the Radio Browser API with simple host failover."""
+    hosts = RB_HOSTS.copy()
+    random.shuffle(hosts)
+    last_err: Optional[Exception] = None
+    headers = {"User-Agent": "GlobTunerApp/1.0"}
+    async with httpx.AsyncClient(timeout=10.0, headers=headers) as http:
+        for host in hosts:
+            try:
+                r = await http.get(f"{host}{path}", params=params)
+                r.raise_for_status()
+                return r.json()
+            except Exception as e:  # try next host
+                last_err = e
+                logger.warning("Radio Browser host %s failed: %s", host, e)
+                continue
+    raise HTTPException(status_code=502, detail=f"Radio Browser unreachable: {last_err}")
+
+
+# ---------------------------------------------------------------------------
+# Response models
+# ---------------------------------------------------------------------------
+
+
+class Station(BaseModel):
+    stationuuid: str
+    name: str
+    url: str = Field(default="")
+    url_resolved: str = Field(default="")
+    homepage: str = Field(default="")
+    favicon: str = Field(default="")
+    country: str = Field(default="")
+    countrycode: str = Field(default="")
+    state: str = Field(default="")
+    language: str = Field(default="")
+    tags: str = Field(default="")
+    codec: str = Field(default="")
+    bitrate: int = Field(default=0)
+    votes: int = Field(default=0)
+    clickcount: int = Field(default=0)
+
+
+class CountryItem(BaseModel):
+    name: str
+    iso_3166_1: str = Field(default="")
+    stationcount: int = Field(default=0)
+
+
+class TagItem(BaseModel):
+    name: str
+    stationcount: int = Field(default=0)
+
+
+def normalize_station(raw: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "stationuuid": raw.get("stationuuid", ""),
+        "name": raw.get("name", "").strip() or "Unknown",
+        "url": raw.get("url", ""),
+        "url_resolved": raw.get("url_resolved", "") or raw.get("url", ""),
+        "homepage": raw.get("homepage", ""),
+        "favicon": raw.get("favicon", ""),
+        "country": raw.get("country", ""),
+        "countrycode": raw.get("countrycode", ""),
+        "state": raw.get("state", ""),
+        "language": raw.get("language", ""),
+        "tags": raw.get("tags", ""),
+        "codec": raw.get("codec", ""),
+        "bitrate": int(raw.get("bitrate") or 0),
+        "votes": int(raw.get("votes") or 0),
+        "clickcount": int(raw.get("clickcount") or 0),
+    }
+
+
+def filter_valid(stations: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    out = []
+    for s in stations:
+        url = s.get("url_resolved") or s.get("url")
+        if not url:
+            continue
+        out.append(normalize_station(s))
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Routes
+# ---------------------------------------------------------------------------
+
+
 @api_router.get("/")
 async def root():
-    return {"message": "Hello World"}
+    return {"name": "GlobTuner API", "ok": True}
 
-@api_router.post("/status", response_model=StatusCheck)
-async def create_status_check(input: StatusCheckCreate):
-    status_dict = input.dict()
-    status_obj = StatusCheck(**status_dict)
-    _ = await db.status_checks.insert_one(status_obj.dict())
-    return status_obj
 
-@api_router.get("/status", response_model=List[StatusCheck])
-async def get_status_checks():
-    status_checks = await db.status_checks.find().to_list(1000)
-    return [StatusCheck(**status_check) for status_check in status_checks]
+@api_router.get("/stations/trending", response_model=list[Station])
+async def trending(limit: int = Query(40, ge=1, le=200)):
+    data = await rb_get(
+        "/json/stations/topclick",
+        {"limit": limit, "hidebroken": "true"},
+    )
+    return filter_valid(data)
 
-# Include the router in the main app
+
+@api_router.get("/stations/popular", response_model=list[Station])
+async def popular(limit: int = Query(40, ge=1, le=200)):
+    data = await rb_get(
+        "/json/stations/topvote",
+        {"limit": limit, "hidebroken": "true"},
+    )
+    return filter_valid(data)
+
+
+@api_router.get("/stations/recent", response_model=list[Station])
+async def recent_changes(limit: int = Query(40, ge=1, le=200)):
+    data = await rb_get(
+        "/json/stations/lastchange",
+        {"limit": limit, "hidebroken": "true"},
+    )
+    return filter_valid(data)
+
+
+@api_router.get("/stations/by-country", response_model=list[Station])
+async def by_country(
+    country: str = Query(..., min_length=2),
+    limit: int = Query(60, ge=1, le=300),
+    offset: int = Query(0, ge=0),
+):
+    # Search by countrycode (ISO 3166-1 alpha2) when 2 chars, else name
+    params: dict[str, Any] = {
+        "limit": limit,
+        "offset": offset,
+        "hidebroken": "true",
+        "order": "clickcount",
+        "reverse": "true",
+    }
+    if len(country) == 2:
+        params["countrycode"] = country.upper()
+    else:
+        params["country"] = country
+    data = await rb_get("/json/stations/search", params)
+    return filter_valid(data)
+
+
+@api_router.get("/stations/by-genre", response_model=list[Station])
+async def by_genre(
+    genre: str = Query(..., min_length=2),
+    limit: int = Query(60, ge=1, le=300),
+    offset: int = Query(0, ge=0),
+):
+    data = await rb_get(
+        "/json/stations/search",
+        {
+            "tag": genre,
+            "limit": limit,
+            "offset": offset,
+            "hidebroken": "true",
+            "order": "clickcount",
+            "reverse": "true",
+        },
+    )
+    return filter_valid(data)
+
+
+@api_router.get("/stations/search", response_model=list[Station])
+async def search(
+    q: str = Query(..., min_length=1),
+    limit: int = Query(40, ge=1, le=200),
+):
+    data = await rb_get(
+        "/json/stations/search",
+        {
+            "name": q,
+            "limit": limit,
+            "hidebroken": "true",
+            "order": "clickcount",
+            "reverse": "true",
+        },
+    )
+    return filter_valid(data)
+
+
+@api_router.get("/countries", response_model=list[CountryItem])
+async def countries(limit: int = Query(60, ge=1, le=500)):
+    data = await rb_get("/json/countries", {"hidebroken": "true"})
+    # Sort by station count desc, keep ones with iso code
+    cleaned = [
+        {
+            "name": c.get("name", ""),
+            "iso_3166_1": c.get("iso_3166_1", ""),
+            "stationcount": int(c.get("stationcount") or 0),
+        }
+        for c in data
+        if c.get("name") and c.get("iso_3166_1")
+    ]
+    cleaned.sort(key=lambda c: c["stationcount"], reverse=True)
+    return cleaned[:limit]
+
+
+# Popular genres curated for the Browse → Genre tab. Radio Browser's /tags is
+# noisy (hundreds of tiny tags) so we use a hand-picked premium list.
+POPULAR_GENRES = [
+    "pop", "rock", "jazz", "classical", "electronic", "hip hop", "dance",
+    "indie", "metal", "country", "reggae", "blues", "house", "techno", "soul",
+    "r&b", "funk", "ambient", "lounge", "latin", "k-pop", "news", "talk",
+    "sports", "religious", "chillout", "alternative", "folk", "edm", "60s",
+    "70s", "80s", "90s", "2000s",
+]
+
+
+@api_router.get("/genres", response_model=list[TagItem])
+async def genres():
+    # Pull station counts for our curated list (single tags endpoint)
+    data = await rb_get("/json/tags", {"hidebroken": "true", "order": "stationcount", "reverse": "true"})
+    by_name = {t.get("name", "").lower(): int(t.get("stationcount") or 0) for t in data}
+    out = [
+        {"name": g, "stationcount": by_name.get(g.lower(), 0)}
+        for g in POPULAR_GENRES
+    ]
+    return out
+
+
+@api_router.post("/stations/{station_uuid}/click")
+async def register_click(station_uuid: str):
+    """Tell Radio Browser the user actually started playing the station."""
+    try:
+        await rb_get(f"/json/url/{station_uuid}")
+    except HTTPException:
+        # non-critical
+        return {"ok": False}
+    return {"ok": True}
+
+
 app.include_router(api_router)
 
 app.add_middleware(
@@ -63,12 +286,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-)
-logger = logging.getLogger(__name__)
 
 @app.on_event("shutdown")
 async def shutdown_db_client():
