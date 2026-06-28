@@ -32,7 +32,7 @@ app = FastAPI(title="SonicRoom API")
 api_router = APIRouter(prefix="/api")
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-logger = logging.getLogger("globtuner")
+logger = logging.getLogger("sonicroom")
 
 # ---------------------------------------------------------------------------
 # Radio Browser API helper (multi-host failover)
