@@ -124,8 +124,29 @@ def filter_valid(stations: list[dict[str, Any]]) -> list[dict[str, Any]]:
         url = s.get("url_resolved") or s.get("url")
         if not url:
             continue
+        cc = (s.get("countrycode") or "").upper()
+        if cc not in ALLOWED_COUNTRIES:
+            continue
         out.append(normalize_station(s))
     return out
+
+
+# Only these 10 countries are surfaced anywhere in the app. Any station that
+# isn't from one of these is dropped from every list (trending, popular,
+# search, nearby, by-genre, by-country, recents). This keeps the catalogue
+# curated and premium.
+ALLOWED_COUNTRIES: dict[str, str] = {
+    "US": "United States",
+    "GB": "United Kingdom",
+    "AU": "Australia",
+    "NZ": "New Zealand",
+    "CA": "Canada",
+    "IN": "India",
+    "IE": "Ireland",
+    "ES": "Spain",
+    "DE": "Germany",
+    "FR": "France",
+}
 
 
 # ---------------------------------------------------------------------------
@@ -135,34 +156,35 @@ def filter_valid(stations: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 @api_router.get("/")
 async def root():
-    return {"name": "GlobTuner API", "ok": True}
+    return {"name": "GlobTuner API", "ok": True, "countries": list(ALLOWED_COUNTRIES)}
 
 
 @api_router.get("/stations/trending", response_model=list[Station])
 async def trending(limit: int = Query(40, ge=1, le=200)):
+    # topclick returns the global top, so over-fetch and then country-filter.
     data = await rb_get(
         "/json/stations/topclick",
-        {"limit": limit, "hidebroken": "true"},
+        {"limit": min(500, limit * 12), "hidebroken": "true"},
     )
-    return filter_valid(data)
+    return filter_valid(data)[:limit]
 
 
 @api_router.get("/stations/popular", response_model=list[Station])
 async def popular(limit: int = Query(40, ge=1, le=200)):
     data = await rb_get(
         "/json/stations/topvote",
-        {"limit": limit, "hidebroken": "true"},
+        {"limit": min(500, limit * 12), "hidebroken": "true"},
     )
-    return filter_valid(data)
+    return filter_valid(data)[:limit]
 
 
 @api_router.get("/stations/recent", response_model=list[Station])
 async def recent_changes(limit: int = Query(40, ge=1, le=200)):
     data = await rb_get(
         "/json/stations/lastchange",
-        {"limit": limit, "hidebroken": "true"},
+        {"limit": min(500, limit * 12), "hidebroken": "true"},
     )
-    return filter_valid(data)
+    return filter_valid(data)[:limit]
 
 
 @api_router.get("/stations/by-country", response_model=list[Station])
@@ -171,19 +193,30 @@ async def by_country(
     limit: int = Query(60, ge=1, le=300),
     offset: int = Query(0, ge=0),
 ):
-    # Search by countrycode (ISO 3166-1 alpha2) when 2 chars, else name
-    params: dict[str, Any] = {
-        "limit": limit,
-        "offset": offset,
-        "hidebroken": "true",
-        "order": "clickcount",
-        "reverse": "true",
-    }
-    if len(country) == 2:
-        params["countrycode"] = country.upper()
-    else:
-        params["country"] = country
-    data = await rb_get("/json/stations/search", params)
+    # Resolve to an allowed ISO code, or reject.
+    cc = (country or "").upper()
+    if len(cc) != 2:
+        # Allow passing the full name too (e.g. "Australia")
+        match = next(
+            (k for k, v in ALLOWED_COUNTRIES.items() if v.lower() == country.lower()),
+            None,
+        )
+        if not match:
+            raise HTTPException(status_code=400, detail="Unsupported country")
+        cc = match
+    if cc not in ALLOWED_COUNTRIES:
+        raise HTTPException(status_code=400, detail="Unsupported country")
+    data = await rb_get(
+        "/json/stations/search",
+        {
+            "countrycode": cc,
+            "limit": limit,
+            "offset": offset,
+            "hidebroken": "true",
+            "order": "clickcount",
+            "reverse": "true",
+        },
+    )
     return filter_valid(data)
 
 
@@ -193,18 +226,19 @@ async def by_genre(
     limit: int = Query(60, ge=1, le=300),
     offset: int = Query(0, ge=0),
 ):
+    # Over-fetch so we still have ≥ `limit` after country filtering.
     data = await rb_get(
         "/json/stations/search",
         {
             "tag": genre,
-            "limit": limit,
+            "limit": min(500, limit * 8),
             "offset": offset,
             "hidebroken": "true",
             "order": "clickcount",
             "reverse": "true",
         },
     )
-    return filter_valid(data)
+    return filter_valid(data)[:limit]
 
 
 @api_router.get("/stations/search", response_model=list[Station])
@@ -216,28 +250,29 @@ async def search(
         "/json/stations/search",
         {
             "name": q,
-            "limit": limit,
+            "limit": min(500, limit * 8),
             "hidebroken": "true",
             "order": "clickcount",
             "reverse": "true",
         },
     )
-    return filter_valid(data)
+    return filter_valid(data)[:limit]
 
 
 @api_router.get("/countries", response_model=list[CountryItem])
 async def countries(limit: int = Query(60, ge=1, le=500)):
+    """Only the curated set of supported countries (with current station counts)."""
     data = await rb_get("/json/countries", {"hidebroken": "true"})
-    # Sort by station count desc, keep ones with iso code
-    cleaned = [
-        {
-            "name": c.get("name", ""),
-            "iso_3166_1": c.get("iso_3166_1", ""),
-            "stationcount": int(c.get("stationcount") or 0),
-        }
+    counts = {
+        (c.get("iso_3166_1") or "").upper(): int(c.get("stationcount") or 0)
         for c in data
-        if c.get("name") and c.get("iso_3166_1")
+    }
+    cleaned = [
+        {"name": name, "iso_3166_1": cc, "stationcount": counts.get(cc, 0)}
+        for cc, name in ALLOWED_COUNTRIES.items()
     ]
+    cleaned.sort(key=lambda c: c["stationcount"], reverse=True)
+    return cleaned
     cleaned.sort(key=lambda c: c["stationcount"], reverse=True)
     return cleaned[:limit]
 
@@ -276,8 +311,8 @@ async def nearby(
     cc = (country or "").upper().strip() or None
     if not cc:
         cc = await _detect_country(request)
-    if not cc or len(cc) != 2:
-        cc = "US"  # graceful fallback
+    if not cc or cc not in ALLOWED_COUNTRIES:
+        cc = "US"  # graceful fallback to a supported country
     data = await rb_get(
         "/json/stations/search",
         {
