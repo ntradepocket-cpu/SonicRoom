@@ -1,0 +1,179 @@
+{
+  "app_name": "GlobTuner",
+  "personality": "6 Glass / Luxe DARK fused with 7 Dark-First Utility layout for media",
+  "personality_one_liner": "A cinematic, immersive, and premium global radio experience with deep blacks, frosted glass surfaces, and a striking neon lime accent.",
+  "color": {
+    "surface": "#000000",
+    "onSurface": "#FFFFFF",
+    "surfaceSecondary": "#121212",
+    "onSurfaceSecondary": "#A3A3A3",
+    "surfaceTertiary": "#1E1E1E",
+    "onSurfaceTertiary": "#B3B3B3",
+    "surfaceInverse": "#FFFFFF",
+    "onSurfaceInverse": "#000000",
+    "brand": "#CCFF00",
+    "brandPrimary": "#CCFF00",
+    "onBrandPrimary": "#000000",
+    "brandSecondary": "#1A2000",
+    "onBrandSecondary": "#CCFF00",
+    "brandTertiary": "#263300",
+    "onBrandTertiary": "#D9FF33",
+    "success": "#00E676",
+    "onSuccess": "#000000",
+    "warning": "#FFD600",
+    "onWarning": "#000000",
+    "error": "#FF1744",
+    "onError": "#000000",
+    "info": "#00B0FF",
+    "onInfo": "#000000",
+    "border": "#2A2A2A",
+    "borderStrong": "#3A3A3A",
+    "divider": "#1F1F1F"
+  },
+  "typography": {
+    "displayFontFamily": "SpaceGrotesk-Medium",
+    "textFontFamily": "Satoshi-Regular",
+    "scale": {
+      "sm": 12,
+      "base": 14,
+      "lg": 16,
+      "xl": 20,
+      "2xl": 24
+    }
+  },
+  "spacing": {
+    "rule": "Generous hit targets and ample breathing room between sections. Edges should have consistent lg (16pt) padding. Mini-player and floating elements use safe-area + md spacing.",
+    "xs": 4,
+    "sm": 8,
+    "md": 12,
+    "lg": 16,
+    "xl": 24,
+    "2xl": 32,
+    "3xl": 48
+  },
+  "radius_tokens": {
+    "sm": 6,
+    "md": 12,
+    "lg": 20,
+    "pill": 999
+  },
+  "shadow_tier": 0,
+  "navigation": "bottom_tabs",
+  "icon_set": "Ionicons",
+  "glassmorphism": {
+    "enabled": "true",
+    "do's": [
+      "Use heavy backdrop blur (15-25px radius) for the full-screen Now Playing background, derived from the station's cover art.",
+      "Use frosted glass on the bottom tab bar and the docked mini-player above it.",
+      "Apply a translucent tinted base (>=75% surface) underneath glass layers to ensure foreground readability in dark mode."
+    ],
+    "dont's": [
+      "Don't apply blur to small UI elements like list rows or form inputs.",
+      "Don't rely solely on blur for contrast; always include a dark translucent tint layer beneath the glass."
+    ]
+  },
+  "platform_libraries": {
+    "glass": {
+      "ios": "expo-glass-effect",
+      "android": "expo-blur",
+      "low_end_android_fallback": "solid surfaceSecondary"
+    },
+    "image": "expo-image",
+    "blur": "expo-blur",
+    "bottom_sheet": "@gorhom/bottom-sheet",
+    "animation": "react-native-reanimated",
+    "gesture": "react-native-gesture-handler"
+  },
+  "screens": [
+    {
+      "name": "Home",
+      "purpose": "Discover trending global stations and personalized genres.",
+      "states": {
+        "loading": "Centered neon lime pulsing spinner on pitch black.",
+        "empty": "N/A",
+        "error": "Message 'Unable to load stations' with a retry button."
+      },
+      "layout": "Scrollable view. Top section: Large 'Featured' Hero card with edge-to-edge cover image, gradient scrim, and title overlaid. Followed by a horizontal scrolling list of 'Trending Globally' square cards, and a multi-column wrap grid of 'Top Genres' pill chips."
+    },
+    {
+      "name": "Browse",
+      "purpose": "Explore stations by Country, Language, or Genre.",
+      "states": {
+        "loading": "Skeleton loader for the grid.",
+        "empty": "No regions available.",
+        "error": "Error message with retry action."
+      },
+      "layout": "Segmented control at the top (Country / Genre). Grid of 'Country' tiles with abstract dark maps or flag initials, overlapping text. 'Genre' view shows a list of tinted icon containers."
+    },
+    {
+      "name": "Search",
+      "purpose": "Directly find a station, genre, or country.",
+      "states": {
+        "loading": "Spinner below search bar.",
+        "empty": "Illustration of a radio tower with 'Search for your favorite station'.",
+        "error": "Error fetching search results."
+      },
+      "layout": "Sticky search bar at the top (surfaceTertiary background). Below: 'Recent Searches' list with left-aligned history icons. Results show as a vertical list with station logos and play buttons."
+    },
+    {
+      "name": "Favorites",
+      "purpose": "Library of user's saved stations.",
+      "states": {
+        "loading": "List skeletons.",
+        "empty": "Abstract neon graphic with 'No favorites yet. Start exploring'.",
+        "error": "Failed to load favorites."
+      },
+      "layout": "Vertical list of large rows (md padding). Each row has a station logo (left), Title and Country (center), and a 'More options' or 'Heart' icon (right)."
+    },
+    {
+      "name": "Now Playing (Full Screen Modal)",
+      "purpose": "Immersive 'liquid glass' playback screen.",
+      "states": {
+        "loading": "Buffering indicator in place of play button.",
+        "empty": "N/A",
+        "error": "Stream failed, show 'Stream offline' tag."
+      },
+      "layout": "Dynamic blurred background derived from station art. A large central album art square (radius lg) with subtle elevation. Below: Station Title (large display font), Country/Genre (subtitle). Then a frosted glass progress bar / visualizer, followed by large Play/Pause and Skip buttons. Sleep Timer icon at bottom right."
+    }
+  ],
+  "haptics": {
+    "play_pause": "impactMedium",
+    "favorite_toggle": "impactLight",
+    "tab_switch": "selection",
+    "station_select": "impactMedium",
+    "sleep_timer_set": "notificationSuccess"
+  },
+  "images": {
+    "hero_featured": {
+      "url": "https://images.pexels.com/photos/5725589/pexels-photo-5725589.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+      "alt": "Abstract dark world map"
+    },
+    "station_placeholder_1": {
+      "url": "https://images.unsplash.com/photo-1760224254191-16a7cf659ad1?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2Nzh8MHwxfHNlYXJjaHwyfHxhYnN0cmFjdCUyMG5lb24lMjBsaWdodCUyMGRhcmslMjBiYWNrZ3JvdW5kfGVufDB8fHx8MTc4MjYzNzg4Mnww&ixlib=rb-4.1.0&q=85",
+      "alt": "Abstract neon red and black light"
+    },
+    "station_placeholder_2": {
+      "url": "https://images.unsplash.com/photo-1711025372958-db48a4fe0ba1?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1NjZ8MHwxfHNlYXJjaHwxfHxuZW9uJTIwbGltZSUyMGdyZWVuJTIwYWJzdHJhY3QlMjBkYXJrJTIwYmFja2dyb3VuZHxlbnwwfHx8fDE3ODI2Mzc4OTZ8MA&ixlib=rb-4.1.0&q=85",
+      "alt": "Abstract neon lime dark waves"
+    },
+    "studio_vibe": {
+      "url": "https://images.unsplash.com/photo-1589903308904-1010c2294adc?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMjh8MHwxfHNlYXJjaHwxfHxsaXZlJTIwcmFkaW8lMjBicm9hZGNhc3QlMjBzdHVkaW98ZW58MHx8fHwxNzgyNjM3ODgyfDA&ixlib=rb-4.1.0&q=85",
+      "alt": "Radio microphone in a dark studio"
+    },
+    "empty_state_art": {
+      "url": "https://images.unsplash.com/photo-1544955448-6346fb3cadc9?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA3MDB8MHwxfHNlYXJjaHwxfHxyYWRpbyUyMHRvd2VyJTIwbmVvbiUyMGRhcmt8ZW58MHx8fHwxNzgyNjM3OTA3fDA&ixlib=rb-4.1.0&q=85",
+      "alt": "Radio tower at night"
+    }
+  },
+  "instructions_to_main_agent": [
+    "Follow the Glass / Luxe DARK personality combined with the dark-first utility principles. Do not use flat greys or standard indigo/blues.",
+    "Implement a globally sticky mini-player floating above the bottom tab bar. It MUST use a glassmorphism base (`expo-blur`) and sit outside the scroll views of individual tabs.",
+    "For the Now Playing screen (implemented as a full-screen modal or separate stack screen), the background should be a dynamic blurred version of the current station's cover art (using `expo-image` with a high blurRadius). Overlay a translucent black scrim (rgba(0,0,0,0.75)) to ensure text remains legible.",
+    "For images with text overlaid (like Home screen featured cards), strictly apply a vertical top-to-bottom linear gradient scrim with at least 70% opacity at the bottom.",
+    "Use real text hierarchy via font sizes rather than font weights. Do not use weights above 500 (e.g. bold).",
+    "Integrate the Radio Browser API for actual data. Features include: Browse by country/genre/popularity, Search, Favorites, and Recently Played.",
+    "For station logos, fallback to a circular 'initials' container colored in `brandTertiary` if a logo is missing.",
+    "Provide a 'Sleep Timer' functionality in the Now Playing UI, displaying a countdown or generic timer icon.",
+    "Haptics: wire up tactile feedback using `expo-haptics` as mapped in the 'haptics' section for play, pause, list selections, and tab transitions."
+  ]
+}
