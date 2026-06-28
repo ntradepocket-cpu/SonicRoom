@@ -19,7 +19,10 @@ with a "Glass / Luxe DARK" aesthetic and neon-lime accent.
 - Home — Featured hero, **Nearby (auto-detected country)**, "Trending globally"
   carousel, "Recently played", "Listener favorites" — each capped at 10
   with a **Show all** link to a dedicated list screen (`/list?kind=...`)
-- Browse — Country & Genre segmented control, tile grid → station list
+- Browse — Country & Genre segmented control. Country tab is a 3-level
+  drill-down: Country (flag tile grid) → Language (per-country language
+  list with station counts) → Stations filtered by country + language.
+  Genre tab is 2-level: Genre tile → Stations.
 - Search — Debounced search across 50,000+ stations
 - Favorites + Recently played (local, persisted)
 - Full-screen Now Playing modal with blurred art background, play/pause,
