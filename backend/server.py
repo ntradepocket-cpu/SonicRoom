@@ -28,7 +28,7 @@ mongo_url = os.environ["MONGO_URL"]
 client = AsyncIOMotorClient(mongo_url)
 db = client[os.environ["DB_NAME"]]
 
-app = FastAPI(title="GlobTuner API")
+app = FastAPI(title="SonicRoom API")
 api_router = APIRouter(prefix="/api")
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -50,7 +50,7 @@ async def rb_get(path: str, params: Optional[dict[str, Any]] = None) -> Any:
     hosts = RB_HOSTS.copy()
     random.shuffle(hosts)
     last_err: Optional[Exception] = None
-    headers = {"User-Agent": "GlobTunerApp/1.0"}
+    headers = {"User-Agent": "SonicRoomApp/1.0"}
     async with httpx.AsyncClient(timeout=10.0, headers=headers) as http:
         for host in hosts:
             try:
@@ -156,7 +156,7 @@ ALLOWED_COUNTRIES: dict[str, str] = {
 
 @api_router.get("/")
 async def root():
-    return {"name": "GlobTuner API", "ok": True, "countries": list(ALLOWED_COUNTRIES)}
+    return {"name": "SonicRoom API", "ok": True, "countries": list(ALLOWED_COUNTRIES)}
 
 
 @api_router.get("/stations/trending", response_model=list[Station])

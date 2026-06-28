@@ -1,0 +1,46 @@
+{
+  "summary": "Iteration 5 — SonicRoom rebrand + alphabetical language sort toggle + Expo Go background-audio config verification. Backend: 11/11 pytest cases pass (test_iteration5.py). GET /api/ returns name='SonicRoom API', ok=true, and the full 10-country allowed set; trending/popular/search/by-genre/by-country/by-country?language=hindi/nearby/countries/genres/countries/IN/languages all 200 and only allowed-country stations leak through. Hindi is #1 in /api/countries/IN/languages as expected. Frontend (Expo web, 390x844): Home headline renders 'SonicRoom' (testID=home-headline); document.title is 'SonicRoom' (no trace of 'GlobTuner' or 'frontend'). Browse → tap India tile → Languages screen renders 'lang-sort-toggle' with default 'Popular' label and Hindi first (lang-hindi, lang-tamil, lang-malayalam, lang-english, lang-kannada, lang-punjabi, lang-telugu, lang-marathi…). Tap once → label switches to 'A–Z' and the list is correctly re-sorted alphabetically (verified the rendered language names are in case-insensitive ascending order). Tap again → returns to 'Popular' and the original popularity ordering is restored byte-for-byte. Tapping lang-hindi still loads the 'India · Hindi' stations screen (browse-back present, station list visible — Radio Mirchi Hindi, Red FM 93.5, Hindi Gold Radio, …). Background audio config (static verification) is correct: app.json declares iOS UIBackgroundModes=['audio']; Android permissions include FOREGROUND_SERVICE + FOREGROUND_SERVICE_MEDIA_PLAYBACK + WAKE_LOCK; expo-audio plugin is configured; PlayerContext.setAudioModeAsync uses shouldPlayInBackground:true and playsInSilentMode:true. EXPO_GO LIMITATION: the user-reported 'audio stops after screen-lock on Android' is fundamentally Expo Go behaviour — Expo Go itself does not register an Android FOREGROUND_SERVICE_MEDIA_PLAYBACK service, so Android kills the audio shortly after the screen locks. The configuration here is complete and will work as soon as the user makes an EAS development/production build. Nothing further to change in code for this bug.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Browse / Home / List", "issues": ["http:// favicons in normalize_station continue to log Mixed-Content warnings (carried over from iterations 1–4). Optional cleanup."]}
+    ],
+    "react_native_issues": [
+      {"component": "Player styles", "issue": "RN-Web warning: 'shadow*' style props are deprecated. Use 'boxShadow'. Carried over. Reference: /app/frontend/app/player.tsx"},
+      {"component": "MiniPlayer outer View", "issue": "RN-Web warning: props.pointerEvents is deprecated. Use style.pointerEvents. Carried over. Reference: /app/frontend/src/components/MiniPlayer.tsx"}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iteration5.py",
+    "/app/backend/tests/test_radio_api.py",
+    "/app/test_reports/pytest/pytest_iteration5.xml"
+  ],
+  "action_items": [
+    "Background-audio symptom on Expo Go Android: NO code fix required. Inform the user this works only via an EAS dev/prod build — the app.json + PlayerContext config is already correct and complete. (User-facing note: 'Build via EAS (eas build --profile development --platform android) to test background playback; Expo Go cannot host the FOREGROUND_SERVICE_MEDIA_PLAYBACK service that Android needs.')",
+    "(Optional / carried over) Replace deprecated 'shadow*' style props with 'boxShadow' and 'props.pointerEvents' with 'style.pointerEvents' in player.tsx / MiniPlayer.tsx.",
+    "(Optional / carried over) HTTPS-upgrade or drop http:// favicon URLs inside normalize_station to clean up mixed-content warnings."
+  ],
+  "critical_code_review_comments": [
+    "app.json rebrand is fully consistent: expo.name='SonicRoom', expo.slug='sonicroom', expo.scheme='sonicroom'. No 'frontend' or 'GlobTuner' strings left.",
+    "server.py: FastAPI title='SonicRoom API'; /api/ returns name='SonicRoom API'. Logger name is still 'globtuner' (cosmetic only — does not affect any client-visible surface, but worth renaming on next pass for tidiness).",
+    "Sort toggle is implemented purely client-side as a derived view: useState<'popular'|'alpha'> + [...languages].sort((a,b)=>a.name.localeCompare(b.name)) when alpha is active, otherwise the API's popularity order is preserved as-is. No re-fetch, no flicker, original array not mutated. Clean.",
+    "PlayerContext.setAudioModeAsync is called once on mount with shouldPlayInBackground:true, playsInSilentMode:true, interruptionMode:'duckOthers'. This is the correct expo-audio API for background playback. iOS UIBackgroundModes=['audio'] and Android FOREGROUND_SERVICE_MEDIA_PLAYBACK are both declared — so the moment the user produces an EAS build, the OS will allow the JS engine to keep the AudioPlayer alive past screen-lock.",
+    "expo-audio (not deprecated expo-av) is being used — good. No deprecated Expo packages introduced in this iteration.",
+    "testIDs new and reachable: lang-sort-toggle (verified via Playwright). Existing testIDs (browse-tile-IN, lang-hindi, lang-all, browse-back, home-headline) remain wired correctly."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iteration5.py",
+    "/app/test_reports/iteration_5.json"
+  ],
+  "success_rate": {"backend": "100% (11/11 iteration_5)", "frontend": "100% — rebrand text, sort toggle popular↔A–Z, station load after sort, background-audio config all verified"},
+  "seed_data_creation": "None.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Iteration 5: rebrand GlobTuner → SonicRoom (app.json name/slug/scheme + FastAPI title + Home headline + iteration_3 regression test assertion). Adds purely-client-side 'Sort languages alphabetically' toggle on Browse → Country → Language screen (testID lang-sort-toggle, labels 'Popular' / 'A–Z'). Background-audio bug on Expo Go Android is an Expo Go runtime limitation, NOT a code bug — config in app.json + PlayerContext is verified correct and will work in EAS builds. Pytest at /app/backend/tests/test_iteration5.py. Earlier regression file /app/backend/tests/test_radio_api.py was already updated to assert 'SonicRoom API'.",
+  "rca_of_issue": "Background-audio stops on screen-lock (Android, Expo Go): root cause is Expo Go itself — it ships as a generic shell and does NOT register an Android FOREGROUND_SERVICE_MEDIA_PLAYBACK service, so Android's OS revokes the app's wake/audio entitlements ~30s after the screen locks even though the manifest requests them. Mitigation: produce an EAS development build (`eas build --profile development --platform android`) — the build will bake the FOREGROUND_SERVICE_MEDIA_PLAYBACK declaration into the actual APK and the existing PlayerContext.setAudioModeAsync({ shouldPlayInBackground:true }) call will then keep playback alive past lock. No app code change is needed."
+}

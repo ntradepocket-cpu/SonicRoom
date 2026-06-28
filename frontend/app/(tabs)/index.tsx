@@ -73,7 +73,7 @@ export default function HomeScreen() {
         <View>
           <Text style={styles.kicker}>Live · Global</Text>
           <Text style={styles.headline} testID="home-headline">
-            GlobTuner
+            SonicRoom
           </Text>
         </View>
         <Pressable

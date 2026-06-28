@@ -59,6 +59,7 @@ export default function BrowseScreen() {
   const [country, setCountry] = useState<Country | null>(null);
   const [languages, setLanguages] = useState<LanguageItem[] | null>(null);
   const [language, setLanguage] = useState<LanguageItem | null>(null);
+  const [langSort, setLangSort] = useState<"popular" | "alpha">("popular");
 
   // Drill state for GENRE flow
   const [genre, setGenre] = useState<Genre | null>(null);
@@ -231,7 +232,24 @@ export default function BrowseScreen() {
           <CountryHero country={country} />
 
           {/* "All languages" pseudo-option */}
-          <Text style={styles.sectionLabel}>Pick a language</Text>
+          <View style={styles.langHeader}>
+            <Text style={styles.sectionLabel}>Pick a language</Text>
+            <Pressable
+              onPress={() => setLangSort((s) => (s === "popular" ? "alpha" : "popular"))}
+              hitSlop={8}
+              style={styles.sortBtn}
+              testID="lang-sort-toggle"
+            >
+              <Ionicons
+                name={langSort === "alpha" ? "text" : "trending-up"}
+                size={14}
+                color={colors.brand}
+              />
+              <Text style={styles.sortText}>
+                {langSort === "alpha" ? "A–Z" : "Popular"}
+              </Text>
+            </Pressable>
+          </View>
           <LanguagePill
             label="All languages"
             count={country.stationcount}
@@ -244,7 +262,10 @@ export default function BrowseScreen() {
           ) : languages.length === 0 ? (
             <Text style={styles.muted}>No language data available.</Text>
           ) : (
-            languages.map((l) => (
+            (langSort === "alpha"
+              ? [...languages].sort((a, b) => a.name.localeCompare(b.name))
+              : languages
+            ).map((l) => (
               <LanguagePill
                 key={l.key}
                 label={l.name}
@@ -499,10 +520,25 @@ const styles = StyleSheet.create({
     color: colors.onSurfaceSecondary,
     fontSize: 11,
     letterSpacing: 1.5,
+  },
+  langHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.md,
     paddingBottom: spacing.sm,
   },
+  sortBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+    borderRadius: radius.pill,
+    backgroundColor: colors.brandSecondary,
+  },
+  sortText: { color: colors.brand, fontSize: 11, letterSpacing: 1 },
   langRow: {
     flexDirection: "row",
     alignItems: "center",

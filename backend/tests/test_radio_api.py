@@ -48,7 +48,7 @@ class TestHealth:
         r = client.get(f"{BASE_URL}/api/")
         assert r.status_code == 200, r.text
         body = r.json()
-        assert body.get("name") == "GlobTuner API"
+        assert body.get("name") == "SonicRoom API"
         assert body.get("ok") is True
         # Iteration 3: root must surface the 10 allowed countries
         assert set(body.get("countries") or []) == ALLOWED
