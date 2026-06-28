@@ -273,8 +273,6 @@ async def countries(limit: int = Query(60, ge=1, le=500)):
     ]
     cleaned.sort(key=lambda c: c["stationcount"], reverse=True)
     return cleaned
-    cleaned.sort(key=lambda c: c["stationcount"], reverse=True)
-    return cleaned[:limit]
 
 
 # Popular genres curated for the Browse → Genre tab. Radio Browser's /tags is

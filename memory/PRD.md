@@ -27,6 +27,15 @@ with a "Glass / Luxe DARK" aesthetic and neon-lime accent.
 - Docked frosted-glass mini-player above the bottom tab bar, opens the
   Now Playing modal on tap
 
+## Catalogue scope
+
+The catalogue is curated to **10 countries** only — stations from anywhere
+else are dropped from every endpoint (trending, popular, search, by-genre,
+by-country, nearby):
+
+  United States, United Kingdom, Australia, New Zealand, Canada, India,
+  Ireland, Spain, Germany, France.
+
 ## Backend endpoints (all prefixed with `/api`)
 
 - `GET /` — health
