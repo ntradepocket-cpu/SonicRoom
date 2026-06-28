@@ -16,8 +16,9 @@ with a "Glass / Luxe DARK" aesthetic and neon-lime accent.
 ## Features
 
 - Bottom tabs: Home · Browse · Search · Favorites
-- Home — Featured hero, "Trending globally" carousel, "Recently played",
-  "Listener favorites"
+- Home — Featured hero, **Nearby (auto-detected country)**, "Trending globally"
+  carousel, "Recently played", "Listener favorites" — each capped at 10
+  with a **Show all** link to a dedicated list screen (`/list?kind=...`)
 - Browse — Country & Genre segmented control, tile grid → station list
 - Search — Debounced search across 50,000+ stations
 - Favorites + Recently played (local, persisted)
@@ -34,6 +35,8 @@ with a "Glass / Luxe DARK" aesthetic and neon-lime accent.
 - `GET /stations/by-country?country=&limit=` (ISO-2 code or name)
 - `GET /stations/by-genre?genre=&limit=`
 - `GET /stations/search?q=&limit=`
+- `GET /nearby?country=&limit=` — stations from caller's country
+- `GET /geo` — geo-locate caller (fallbacks to empty)
 - `GET /countries` — sorted by station count desc
 - `GET /genres` — curated premium list with counts
 - `POST /stations/{uuid}/click` — registers a play with Radio Browser
