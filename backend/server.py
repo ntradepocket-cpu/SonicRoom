@@ -190,6 +190,7 @@ async def recent_changes(limit: int = Query(40, ge=1, le=200)):
 @api_router.get("/stations/by-country", response_model=list[Station])
 async def by_country(
     country: str = Query(..., min_length=2),
+    language: Optional[str] = Query(None, min_length=1),
     limit: int = Query(60, ge=1, le=300),
     offset: int = Query(0, ge=0),
 ):
@@ -206,18 +207,54 @@ async def by_country(
         cc = match
     if cc not in ALLOWED_COUNTRIES:
         raise HTTPException(status_code=400, detail="Unsupported country")
+    params: dict[str, Any] = {
+        "countrycode": cc,
+        "limit": limit,
+        "offset": offset,
+        "hidebroken": "true",
+        "order": "clickcount",
+        "reverse": "true",
+    }
+    if language:
+        params["language"] = language.strip().lower()
+    data = await rb_get("/json/stations/search", params)
+    return filter_valid(data)
+
+
+@api_router.get("/countries/{cc}/languages", response_model=list[dict])
+async def languages_by_country(cc: str, top: int = Query(20, ge=1, le=50)):
+    """List languages used by stations in a given country, with station counts.
+
+    Aggregated from a deep slice of the country's catalogue so the list is
+    accurate and ordered by popularity.
+    """
+    cc = (cc or "").upper()
+    if cc not in ALLOWED_COUNTRIES:
+        raise HTTPException(status_code=400, detail="Unsupported country")
     data = await rb_get(
         "/json/stations/search",
         {
             "countrycode": cc,
-            "limit": limit,
-            "offset": offset,
+            "limit": 500,
             "hidebroken": "true",
             "order": "clickcount",
             "reverse": "true",
         },
     )
-    return filter_valid(data)
+    counts: dict[str, int] = {}
+    for s in data:
+        # A station can list multiple languages comma-separated.
+        for lang in (s.get("language") or "").split(","):
+            name = lang.strip().lower()
+            if not name:
+                continue
+            counts[name] = counts.get(name, 0) + 1
+    out = [
+        {"name": name.title(), "key": name, "stationcount": count}
+        for name, count in counts.items()
+    ]
+    out.sort(key=lambda x: x["stationcount"], reverse=True)
+    return out[:top]
 
 
 @api_router.get("/stations/by-genre", response_model=list[Station])

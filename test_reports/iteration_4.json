@@ -1,0 +1,50 @@
+{
+  "summary": "Iteration 4 — Country → Language → Stations drill-down. Backend: 14/14 pytest cases pass on the new /api/countries/{cc}/languages endpoint and the ?language= filter on /api/stations/by-country, plus regression on trending/popular/search/by-genre/nearby/countries/genres (all 200, only allowed-country stations). GET /api/countries/IN/languages returns 21 entries with hindi at #1 followed by tamil/malayalam/english/kannada/punjabi/telugu/marathi/bangla/odia/urdu/bhojpuri/bengali/spanish… ordered desc by stationcount; case-insensitive cc (lowercase 'in' also works). GET /api/countries/US/languages returns english at #1. GET /api/countries/JP/languages returns 400. GET /api/stations/by-country?country=IN&language=hindi&limit=5 returns 5 stations all with countrycode=IN and language containing 'hindi'. GET /api/stations/by-country?country=US&language=spanish&limit=3 returns 3 US stations all with language containing 'spanish'. Frontend (Expo web, 390x844): Browse → Country tab renders exactly 10 premium tiles with flag emojis, per-country gradient backgrounds, station counts and ISO badges, ordered US/DE/FR/GB/AU/CA/ES/IN/IE/NZ. Tapping browse-tile-IN drills into the Language level: country-hero shows India flag + name + '1,131 stations available'; 'Pick a language' label visible; lang-all shows '1,131 stations'; followed by lang-hindi (216), lang-tamil (78), lang-malayalam (46), lang-english (19), lang-kannada (18), lang-punjabi (12), lang-telugu … (21 languages total, exactly the spec ordering). Tapping lang-hindi loads stations with header 'India · Hindi' and a list of Hindi stations from India (Radio Mirchi Hindi, Red FM 93.5, Hindi Gold Radio, Vividh Bharati, latamangeshkarradio, Hindi Retro, kishorekumarradio, Rafi hit songs, etc., all labelled India). Back button (browse-back) returns stations → languages → root correctly. Genre tab still works (single-level Genre → Stations). Selected segment chip is lime brand colour. No deprecated Expo packages introduced in this iteration.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/countries/{cc}/languages", "issue": "No min_length/regex on cc — empty or 1-char cc just gets 400 via ALLOWED check, which is fine; consider Path(..., min_length=2, max_length=2) for clearer 422s. Cosmetic."},
+      {"endpoint": "GET /api/countries", "issue": "Unreachable code carried over from iteration 3 (server.py): the cleaned list is already returned, no second sort needed. Cosmetic only."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Browse → Language list", "issues": ["Language list scrolls inside a plain ScrollView while the parent uses FlatList elsewhere — fine for ~20 items but if a country ever exceeds ~50 languages consider switching to FlatList for perf. Not blocking."]},
+      {"screen": "Browse / Home / List", "issues": ["http:// favicons in normalize_station continue to log Mixed-Content warnings (carried over from iterations 1-3). Optional: HTTPS-upgrade or drop http:// favicons."]}
+    ],
+    "react_native_issues": [
+      {"component": "Player styles", "issue": "RN-Web warning: 'shadow*' style props are deprecated. Use 'boxShadow'. Carried over. Reference: /app/frontend/app/player.tsx"},
+      {"component": "MiniPlayer outer View", "issue": "RN-Web warning: props.pointerEvents is deprecated. Use style.pointerEvents. Carried over. Reference: /app/frontend/src/components/MiniPlayer.tsx"}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iteration4.py",
+    "/app/backend/tests/test_radio_api.py",
+    "/app/test_reports/pytest/pytest_iteration4.xml"
+  ],
+  "action_items": [
+    "(Optional) Replace deprecated `shadow*` style props with `boxShadow` and `props.pointerEvents` with `style.pointerEvents` in player.tsx / MiniPlayer.tsx (carried over).",
+    "(Optional) HTTPS-upgrade or drop http:// favicon URLs inside normalize_station to clean up mixed-content warnings (carried over).",
+    "(Optional) Remove unreachable code after the first `return cleaned` inside /api/countries handler in server.py (carried over from iteration 3)."
+  ],
+  "critical_code_review_comments": [
+    "/api/countries/{cc}/languages aggregates languages from up to 500 country stations and correctly splits comma-separated language lists, lowercases keys for stable URLs and Title-cases names for display. Sort + slice by top respects the `top` query (capped 1..50).",
+    "/api/stations/by-country with ?language= simply forwards the lower-cased language to Radio Browser's search endpoint and re-runs filter_valid so allowed-country guarantee still holds. Verified for IN/hindi and US/spanish.",
+    "Frontend Browse uses a clean 3-level state machine (root/language/stations for country mode; root/stations for genre mode). Level is derived with useMemo — no stale-state risk.",
+    "testIDs are well-named and reachable: browse-screen, browse-segment-country/genre, browse-tile-{ISO}, browse-genre-{name}, country-hero, lang-all, lang-{key}, browse-back. All exercised by the Playwright run.",
+    "CountryTile + CountryHero use the same per-country gradient (COUNTRY_TINT), giving cohesive premium feel across levels. Flag emoji is derived via regional indicator math — no hardcoded asset.",
+    "selectCountry doesn't reset `language` (still null from segment reset) — safe but worth keeping in mind if a user can ever land on a country with an existing language in state."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iteration4.py",
+    "/app/test_reports/iteration_4.json"
+  ],
+  "success_rate": {"backend": "100% (14/14 iteration_4 + 16/16 iteration_3 regression file untouched)", "frontend": "100% of testable flows on web (3-level drill, back navigation, segment switch all verified)"},
+  "seed_data_creation": "None.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Iteration 4 adds /api/countries/{cc}/languages (aggregated from /json/stations/search?countrycode=XX&limit=500) and adds optional ?language= to /api/stations/by-country. Both gated by ALLOWED_COUNTRIES. Frontend Browse rewritten to 3-level for country mode and uses LinearGradient + BlurView for hero / tiles. testIDs: browse-screen, browse-segment-country/genre, browse-tile-{cc}, browse-genre-{name}, country-hero, lang-all, lang-{key}, browse-back. Pytest at /app/backend/tests/test_iteration4.py. Iteration_3 regression file at /app/backend/tests/test_radio_api.py still passes.",
+  "rca_of_issue": "N/A — no blocking bugs found in iteration 4."
+}

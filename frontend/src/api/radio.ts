@@ -47,9 +47,14 @@ export const api = {
     getJson<Station[]>(`/stations/trending?limit=${limit}`, signal),
   popular: (limit = 30, signal?: AbortSignal) =>
     getJson<Station[]>(`/stations/popular?limit=${limit}`, signal),
-  byCountry: (country: string, limit = 60, signal?: AbortSignal) =>
+  byCountry: (country: string, limit = 60, language?: string, signal?: AbortSignal) =>
     getJson<Station[]>(
-      `/stations/by-country?country=${encodeURIComponent(country)}&limit=${limit}`,
+      `/stations/by-country?country=${encodeURIComponent(country)}&limit=${limit}${language ? `&language=${encodeURIComponent(language)}` : ""}`,
+      signal,
+    ),
+  languagesByCountry: (cc: string, top = 20, signal?: AbortSignal) =>
+    getJson<{ name: string; key: string; stationcount: number }[]>(
+      `/countries/${encodeURIComponent(cc)}/languages?top=${top}`,
       signal,
     ),
   byGenre: (genre: string, limit = 60, signal?: AbortSignal) =>
