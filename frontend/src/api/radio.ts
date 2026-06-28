@@ -65,6 +65,30 @@ export const api = {
   countries: (signal?: AbortSignal) =>
     getJson<Country[]>(`/countries?limit=80`, signal),
   genres: (signal?: AbortSignal) => getJson<Genre[]>(`/genres`, signal),
+  nearby: (limit = 40, country?: string, signal?: AbortSignal) =>
+    getJson<Station[]>(
+      `/nearby?limit=${limit}${country ? `&country=${country}` : ""}`,
+      signal,
+    ),
+  geo: (signal?: AbortSignal) =>
+    getJson<{ countryCode: string; countryName: string; city: string }>(`/geo`, signal),
+  // Direct client-side geo lookup. Uses the user's actual IP (not the backend's).
+  // Cached in-memory for the app session so we don't hit ipwho.is repeatedly.
+  geoFromClient: (() => {
+    let cached: Promise<{ countryCode: string; countryName: string; city: string }> | null = null;
+    return () => {
+      if (cached) return cached;
+      cached = fetch("https://ipwho.is/")
+        .then((r) => r.json())
+        .then((b: { success?: boolean; country?: string; country_code?: string; city?: string }) => ({
+          countryCode: b?.success ? (b.country_code ?? "").toUpperCase() : "",
+          countryName: b?.success ? (b.country ?? "") : "",
+          city: b?.success ? (b.city ?? "") : "",
+        }))
+        .catch(() => ({ countryCode: "", countryName: "", city: "" }));
+      return cached;
+    };
+  })(),
   registerClick: (stationuuid: string) =>
     fetch(`${BASE}/api/stations/${stationuuid}/click`, { method: "POST" }).catch(() => {}),
 };

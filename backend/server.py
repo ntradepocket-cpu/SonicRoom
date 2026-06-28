@@ -15,7 +15,7 @@ from typing import Any, Optional
 
 import httpx
 from dotenv import load_dotenv
-from fastapi import APIRouter, FastAPI, HTTPException, Query
+from fastapi import APIRouter, FastAPI, HTTPException, Query, Request
 from motor.motor_asyncio import AsyncIOMotorClient
 from pydantic import BaseModel, Field
 from starlette.middleware.cors import CORSMiddleware
@@ -263,6 +263,74 @@ async def genres():
         for g in POPULAR_GENRES
     ]
     return out
+
+
+@api_router.get("/nearby", response_model=list[Station])
+async def nearby(
+    request: Request,
+    country: Optional[str] = Query(None, min_length=2, max_length=2),
+    limit: int = Query(40, ge=1, le=200),
+):
+    """Stations from the caller's country. Caller can hint with ?country=US,
+    otherwise we geo-locate via the X-Forwarded-For header using ipwho.is."""
+    cc = (country or "").upper().strip() or None
+    if not cc:
+        cc = await _detect_country(request)
+    if not cc or len(cc) != 2:
+        cc = "US"  # graceful fallback
+    data = await rb_get(
+        "/json/stations/search",
+        {
+            "countrycode": cc,
+            "limit": limit,
+            "hidebroken": "true",
+            "order": "clickcount",
+            "reverse": "true",
+        },
+    )
+    return filter_valid(data)
+
+
+@api_router.get("/geo", response_model=dict)
+async def geo(request: Request):
+    """Tell the client which country we detected for them (UI labelling)."""
+    info = await _detect_geo(request)
+    return info
+
+
+def _client_ip(request: Request) -> str:
+    fwd = request.headers.get("x-forwarded-for", "") or request.headers.get(
+        "x-real-ip", ""
+    )
+    for ip in [p.strip() for p in fwd.split(",")]:
+        if ip and not ip.startswith(("10.", "172.", "192.168.", "127.")):
+            return ip
+    return ""
+
+
+async def _detect_geo(request: Request) -> dict:
+    ip = _client_ip(request)
+    url = f"https://ipwho.is/{ip}" if ip else "https://ipwho.is/"
+    try:
+        async with httpx.AsyncClient(timeout=5.0) as http:
+            r = await http.get(url)
+            if r.status_code == 200:
+                body = r.json()
+                if body.get("success"):
+                    return {
+                        "countryCode": (body.get("country_code") or "").upper(),
+                        "countryName": body.get("country") or "",
+                        "city": body.get("city") or "",
+                    }
+    except Exception as e:
+        logger.warning("Geo lookup failed: %s", e)
+    return {"countryCode": "", "countryName": "", "city": ""}
+
+
+async def _detect_country(request: Request) -> Optional[str]:
+    info = await _detect_geo(request)
+    cc = info.get("countryCode") or ""
+    return cc or None
 
 
 @api_router.post("/stations/{station_uuid}/click")

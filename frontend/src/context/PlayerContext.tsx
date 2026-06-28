@@ -77,23 +77,15 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
 
         subRef.current = p.addListener("playbackStatusUpdate", (st: any) => {
           if (!playerRef.current) return;
-          if (st?.isLoaded === false || st?.didJustFinish === false) {
-            // ignore
-          }
-          if (st?.playing) setStatus("playing");
-          else if (st?.isLoaded === true && !st?.playing) {
-            // could be buffering or paused
+          if (st?.playing) {
+            setStatus("playing");
+          } else if (st?.isLoaded && !st?.playing) {
+            // Live streams buffer occasionally; only mark paused if user paused.
+            // We treat any non-playing state mid-stream as buffering (keep last).
           }
         });
 
         p.play();
-        // expo-audio's status events for live streams can be flaky — flip
-        // optimistically; the listener above will correct if buffering.
-        setTimeout(() => {
-          if (playerRef.current === p && status !== "error") {
-            setStatus("playing");
-          }
-        }, 250);
 
         library.pushRecent(station).catch(() => {});
         api.registerClick(station.stationuuid);

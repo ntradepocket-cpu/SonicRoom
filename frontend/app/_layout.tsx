@@ -40,6 +40,7 @@ export default function RootLayout() {
             }}
           >
             <Stack.Screen name="(tabs)" />
+            <Stack.Screen name="list" options={{ animation: "slide_from_right" }} />
             <Stack.Screen
               name="player"
               options={{ presentation: "modal", animation: "slide_from_bottom" }}

@@ -115,6 +115,50 @@ class TestTaxonomy:
             assert required in names
 
 
+# --- Nearby / Geo (iteration 2) ---------------------------------------------
+class TestNearbyGeo:
+    def test_nearby_default_fallback_us(self, client):
+        """No country param + likely no public XFF → defaults to US."""
+        r = client.get(f"{BASE_URL}/api/nearby", params={"limit": 5})
+        assert r.status_code == 200, r.text
+        data = r.json()
+        assert isinstance(data, list)
+        assert len(data) > 0
+        _assert_station_shape(data[0])
+
+    def test_nearby_country_au(self, client):
+        r = client.get(f"{BASE_URL}/api/nearby", params={"country": "AU", "limit": 10})
+        assert r.status_code == 200, r.text
+        data = r.json()
+        assert isinstance(data, list)
+        assert len(data) > 0
+        au_like = [s for s in data if s.get("countrycode") == "AU" or "Australia" in s.get("country", "")]
+        assert len(au_like) >= max(1, len(data) // 2), f"expected mostly AU, got {[s.get('countrycode') for s in data]}"
+
+    def test_nearby_country_gb_limit(self, client):
+        r = client.get(f"{BASE_URL}/api/nearby", params={"country": "GB", "limit": 5})
+        assert r.status_code == 200, r.text
+        data = r.json()
+        assert isinstance(data, list)
+        assert 0 < len(data) <= 5
+        gb_like = [s for s in data if s.get("countrycode") == "GB" or "United Kingdom" in s.get("country", "")]
+        assert len(gb_like) >= 1
+
+    def test_nearby_rejects_bad_country(self, client):
+        # Single-char country should fail Pydantic validation (min_length=2)
+        r = client.get(f"{BASE_URL}/api/nearby", params={"country": "X"})
+        assert r.status_code == 422
+
+    def test_geo_endpoint_shape(self, client):
+        r = client.get(f"{BASE_URL}/api/geo")
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert isinstance(body, dict)
+        for key in ("countryCode", "countryName", "city"):
+            assert key in body
+            assert isinstance(body[key], str)
+
+
 # --- Click endpoint ---------------------------------------------------------
 class TestClick:
     def test_click_returns_ok_field(self, client):

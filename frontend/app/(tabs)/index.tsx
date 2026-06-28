@@ -1,4 +1,5 @@
-// Home — Featured hero, Trending row, Popular row, Recently played row.
+// Home — Hero, Nearby, Trending, Recently Played, Listener Favorites.
+// Each list capped at 10 + a "Show all" link to /list.
 
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
@@ -19,7 +20,9 @@ import { api, type Station } from "@/src/api/radio";
 import { StationCard, StationRow } from "@/src/components/Station";
 import { usePlayer } from "@/src/context/PlayerContext";
 import { useRecents } from "@/src/storage/library";
-import { colors, images, radius, spacing } from "@/src/theme";
+import { colors, radius, spacing } from "@/src/theme";
+
+const SECTION_LIMIT = 10;
 
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
@@ -29,11 +32,23 @@ export default function HomeScreen() {
 
   const [trending, setTrending] = useState<Station[] | null>(null);
   const [popular, setPopular] = useState<Station[] | null>(null);
+  const [nearby, setNearby] = useState<Station[] | null>(null);
+  const [nearbyCountry, setNearbyCountry] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     const ctrl = new AbortController();
     setError(null);
+    // Detect user's country client-side (uses real user IP), then load nearby.
+    api.geoFromClient().then(async (g) => {
+      setNearbyCountry(g.countryName || g.countryCode || "");
+      try {
+        const n = await api.nearby(30, g.countryCode || undefined, ctrl.signal);
+        setNearby(n);
+      } catch {
+        setNearby([]);
+      }
+    });
     Promise.all([api.trending(30, ctrl.signal), api.popular(30, ctrl.signal)])
       .then(([t, p]) => {
         setTrending(t);
@@ -79,7 +94,7 @@ export default function HomeScreen() {
         testID="home-hero"
       >
         <Image
-          source={{ uri: featured?.favicon || images.hero }}
+          source={{ uri: featured?.favicon }}
           style={StyleSheet.absoluteFill}
           contentFit="cover"
           transition={250}
@@ -107,26 +122,75 @@ export default function HomeScreen() {
         </View>
       </Pressable>
 
+      {/* Nearby (by user country) */}
+      <SectionHeader
+        title="Nearby"
+        subtitle={nearbyCountry ? `Live in ${nearbyCountry}` : "Stations from your country"}
+        onShowAll={() =>
+          router.push({ pathname: "/list", params: { kind: "nearby", title: "Nearby stations" } })
+        }
+        showAll={(nearby?.length ?? 0) > SECTION_LIMIT}
+        testID="home-nearby"
+      />
+      {nearby == null ? (
+        <ActivityIndicator color={colors.brand} style={{ margin: spacing.lg }} />
+      ) : nearby.length === 0 ? (
+        <Text style={styles.muted}>Could not detect your location.</Text>
+      ) : (
+        <View style={{ marginTop: spacing.xs }}>
+          {nearby.slice(0, SECTION_LIMIT).map((s) => (
+            <StationRow key={s.stationuuid} station={s} />
+          ))}
+        </View>
+      )}
+
       {/* Trending globally */}
-      <SectionHeader title="Trending globally" />
-      <HorizontalList loading={trending == null} stations={trending} />
+      <SectionHeader
+        title="Trending globally"
+        onShowAll={() =>
+          router.push({ pathname: "/list", params: { kind: "trending", title: "Trending globally" } })
+        }
+        showAll={(trending?.length ?? 0) > SECTION_LIMIT}
+        testID="home-trending"
+      />
+      <HorizontalList loading={trending == null} stations={trending?.slice(0, SECTION_LIMIT) ?? null} />
 
       {/* Recently played */}
       {recents.length > 0 && (
         <>
-          <SectionHeader title="Recently played" />
+          <SectionHeader
+            title="Recently played"
+            onShowAll={() =>
+              router.push({
+                pathname: "/list",
+                params: { kind: "recents", title: "Recently played" },
+              })
+            }
+            showAll={recents.length > SECTION_LIMIT}
+            testID="home-recents"
+          />
           <View style={{ marginTop: spacing.xs }}>
-            {recents.slice(0, 5).map((s) => (
+            {recents.slice(0, SECTION_LIMIT).map((s) => (
               <StationRow key={s.stationuuid} station={s} />
             ))}
           </View>
         </>
       )}
 
-      {/* Popular / Top voted */}
-      <SectionHeader title="Listener favorites" />
+      {/* Listener favorites */}
+      <SectionHeader
+        title="Listener favorites"
+        onShowAll={() =>
+          router.push({
+            pathname: "/list",
+            params: { kind: "popular", title: "Listener favorites" },
+          })
+        }
+        showAll={(popular?.length ?? 0) > SECTION_LIMIT}
+        testID="home-popular"
+      />
       <View style={{ marginTop: spacing.xs }}>
-        {(popular ?? []).slice(0, 6).map((s) => (
+        {(popular ?? []).slice(0, SECTION_LIMIT).map((s) => (
           <StationRow key={s.stationuuid} station={s} />
         ))}
         {popular == null && <ActivityIndicator color={colors.brand} style={{ margin: spacing.lg }} />}
@@ -143,10 +207,36 @@ export default function HomeScreen() {
   );
 }
 
-function SectionHeader({ title }: { title: string }) {
+function SectionHeader({
+  title,
+  subtitle,
+  onShowAll,
+  showAll,
+  testID,
+}: {
+  title: string;
+  subtitle?: string;
+  onShowAll?: () => void;
+  showAll?: boolean;
+  testID?: string;
+}) {
   return (
-    <View style={styles.sectionHeader}>
-      <Text style={styles.sectionTitle}>{title}</Text>
+    <View style={styles.sectionHeader} testID={testID}>
+      <View style={{ flex: 1 }}>
+        <Text style={styles.sectionTitle}>{title}</Text>
+        {subtitle ? <Text style={styles.sectionSub}>{subtitle}</Text> : null}
+      </View>
+      {showAll && onShowAll && (
+        <Pressable
+          onPress={onShowAll}
+          hitSlop={8}
+          style={styles.showAllBtn}
+          testID={testID ? `${testID}-show-all` : "show-all"}
+        >
+          <Text style={styles.showAllText}>Show all</Text>
+          <Ionicons name="chevron-forward" size={14} color={colors.brand} />
+        </Pressable>
+      )}
     </View>
   );
 }
@@ -171,7 +261,7 @@ function HorizontalList({
       showsHorizontalScrollIndicator={false}
       contentContainerStyle={{ paddingHorizontal: spacing.lg, paddingVertical: spacing.sm }}
     >
-      {(stations ?? []).slice(0, 15).map((s) => (
+      {(stations ?? []).map((s) => (
         <StationCard key={s.stationuuid} station={s} />
       ))}
     </ScrollView>
@@ -204,6 +294,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     overflow: "hidden",
     justifyContent: "flex-end",
+    backgroundColor: colors.surfaceSecondary,
   },
   heroContent: { padding: spacing.lg, gap: 4 },
   heroTagRow: { flexDirection: "row", alignItems: "center", gap: 6 },
@@ -227,8 +318,20 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.xl,
     paddingBottom: spacing.xs,
+    flexDirection: "row",
+    alignItems: "flex-end",
   },
   sectionTitle: { color: colors.onSurface, fontSize: 18 },
+  sectionSub: { color: colors.onSurfaceSecondary, fontSize: 12, marginTop: 2 },
+  showAllBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 2,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+  },
+  showAllText: { color: colors.brand, fontSize: 13 },
+  muted: { color: colors.onSurfaceSecondary, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
   errorBox: {
     margin: spacing.lg,
     padding: spacing.md,
